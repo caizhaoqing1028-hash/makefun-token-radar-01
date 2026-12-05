@@ -44,8 +44,7 @@ h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)
 .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
 .watch{background:#2445c9}.early{background:#0d7a4a}.offlist{background:#7a3fb0}.trades{background:#c98a1a}.recorded{background:#d8c79a}.rule{background:#a9adb6}
 .tools{padding:9px 12px;margin-bottom:10px;display:grid;gap:8px}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.gap{width:14px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.crumb{margin:0 0 8px}
 button,select,input{font:inherit;font-size:12.5px;color:var(--ink);background:#fff;border:1px solid #d4cfc1;border-radius:6px;padding:5px 10px}
 button{cursor:pointer}
 button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -86,7 +85,6 @@ th.n{text-align:right}
 .vd.skip,.sens .skip{background:#f6e1df;color:var(--red)}
 .net{font:600 12.5px var(--mono)}
 .empty{padding:26px;text-align:center;color:var(--mute)}
-.crumb{margin:0 0 8px;color:var(--mute)}
 .dhead{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-bottom:12px}
 .dhead>div{padding:14px 16px}
 .dhead>div:first-child>small{color:var(--amber);font:600 12px var(--mono)}

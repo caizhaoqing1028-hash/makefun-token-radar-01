@@ -46,7 +46,7 @@ function header() {
   const tab = (h, t) => `<a href="#${h}" class="${st.path === h ? 'on' : ''}">${t}</a>`;
   document.getElementById('nav').innerHTML = tab('board', `Board <i>${R.rows.length}</i>`) + tab('model', 'Model &amp; tests') + tab('ledger', `Ledger <i>${R.total}</i>`);
   document.getElementById('meta').innerHTML = `<span>snapshot <b>${esc(R.as_of)}</b> · ${R.total} protocols · <b>${R.version}</b></span><span class="${OK ? 'ok' : 'bad'}">${OK ? '✓' : '✗'} refit here in ${ms} ms ${OK ? '=' : '≠'} board.json <code>${DIG}</code></span>`;
-  document.getElementById('foot').textContent = `Implied values are this model's claim, read off the snapshot's own figures; they are not a forecast that a token will launch. DefiLlama records no token for the protocols ranked here, which is not proof that none exists. ${D.snapshot.source.replace(/\S+:\/\/\S+/, 'API')}.`;
+  document.getElementById('foot').textContent = `Implied values are this model's claim from the snapshot's own figures, not a forecast that a token launches. DefiLlama recording no token is not proof that none exists. ${D.snapshot.source.replace(/\S+:\/\/\S+/, 'API')}.`;
 }
 const badge = (l) => `<i class="b ${l}">${LANE[l]}</i>`;
 const vd = (e) => `<span class="vd ${e.verdict.toLowerCase()}">${e.verdict}</span>`;
@@ -103,7 +103,7 @@ function settings() {
     <label>horizon ${sel('months', [3, 6, 12, 24], (v) => v + ' months')}</label>
     <label>drop to farmers ${sel('share', [0.05, 0.1, 0.15, 0.25], (v) => pc(v) + ' of launch cap')}</label>
     <label>your hour ${sel('wage', [0, 20, 50], (v) => '$' + v)}</label>
-    <label>loss risk ${sel('loss', [0.005, 0.01, 0.02, 0.04], (v) => pc(v, 1) + ' a year')}</label></div>`;
+    <label>loss risk ${sel('loss', [0, 0.005, 0.01, 0.02], (v) => v ? pc(v, 1) + ' a year' : 'priced in yield')}</label></div>`;
 }
 function board() {
   const rows = filtered(), n = R.lanes, fams = M.FAMS.map((f) => [f, M.FAM_LABEL[f]]);
@@ -135,7 +135,7 @@ function board() {
   <div class="next"><b>Farm next at your settings</b>${R.rows.slice().sort((a, b) => b.e.net - a.e.net).slice(0, 5).map((r) => `<a href="#p/${esc(r.slug)}">${esc(r.name)} ${vd(r.e)} <b>${r.e.net > 0 ? '+' : '−'}${f$(Math.abs(r.e.net))}</b> <span>${f$(r.e.perHour)}/h · ${pc(r.e.pH)} odds in ${S.months} mo</span></a>`).join('')}</div>
   <section class="tools">
     <div class="row">${chips('lane', [['all', 'All', R.rows.length], ['watch', 'Watchlist', n.watch], ['early', 'Early · under $50M', n.early], ['offlist', 'Off-list', n.offlist]])}
-      <span class="gap"></span>${chips('v', [['any', 'Any verdict'], ['FARM', 'Farm', count('FARM')], ['THIN', 'Thin', count('THIN')], ['SKIP', 'Skip', count('SKIP')]])}</div>
+       ${chips('v', [['any', 'Any verdict'], ['FARM', 'Farm', count('FARM')], ['THIN', 'Thin', count('THIN')], ['SKIP', 'Skip', count('SKIP')]])}</div>
     <div class="row"><input type="search" data-key="q" placeholder="Search name, category, chain" value="${esc(st.q)}">${select('fam', fams, 'All families')}${select('chain', chains, 'All chains')}
       ${select('min', [['20000000', 'TVL ≥ $20M'], ['50000000', 'TVL ≥ $50M'], ['200000000', 'TVL ≥ $200M']], 'Any TVL')}
       <button data-reset>Reset</button><span class="cnt"><b>${rows.length}</b> of ${R.rows.length} rows · ${f$(rows.reduce((a, r) => a + r.tvl, 0))} TVL · ${f$(rows.reduce((a, r) => a + r.value, 0))} implied</span></div>
@@ -231,7 +231,7 @@ function model() {
   <section class="card"><h2>2 · Launch odds from the peers' record</h2><p class="eq">P(token by age t) = σ(${O.w[0].toFixed(2)} + ${W.toFixed(2)} · ln(1 + t) + size + growth + family)</p>
     <p class="note">Fitted on ${O.n} protocols with a listing day (rule-excluded lanes set aside), ${pc(O.rate)} of which record a token. With none after <i>a</i> years, the odds of one within <i>h</i> years are (F(a+h) − F(a)) ÷ (1 − F(a)). Growth is 7-day TVL change minus the market's ${sg(R.market7d)}%: faster growers record their token later. Loss: Brier score.</p>
     ${selTable(O, (v) => v.toFixed(4), ['10-fold', 'Walk-forward', 'base rate'])}${curve()}</section></div>
-  <section class="card"><h2>3 · The farm math, and what it assumes</h2><p class="note">Expected drop = odds of a token within the horizon × value if it launches × share of that cap airdropped to farmers × your share of TVL (deposit capped at 1% of TVL). Net = drop − fees − expected loss − hours × your hourly value. <b>FARM</b>: net above zero; <b>THIN</b>: covers cash costs, not your time; <b>SKIP</b>: does not cover cash costs. Defaults: ${f$(M.DEFAULTS.deposit)}, ${M.DEFAULTS.months} months, ${pc(M.DEFAULTS.share)} of the launch cap to farmers (an airdrop is most of a new token's float), $${M.DEFAULTS.wage} an hour, ${pc(M.DEFAULTS.loss)} loss a year for every protocol (the snapshot holds nothing that tells their risks apart). Yield earned meanwhile is taken to cover the T-bill you forgo. Fees per transaction, assumed: ${gas}; other chains $0.05; exchange withdrawal $1 to $5, $6 where a bridge is needed.</p></section>`;
+  <section class="card"><h2>3 · The farm math, and what it assumes</h2><p class="note">Expected drop = odds of a token within the horizon × value if it launches × share of that cap airdropped to farmers × your share of TVL (deposit capped at 1% of TVL). Net = drop − fees − expected loss − hours × your hourly value. <b>FARM</b>: net above zero; <b>THIN</b>: covers cash costs, not your time; <b>SKIP</b>: does not cover cash costs. Defaults: ${f$(M.DEFAULTS.deposit)}, ${M.DEFAULTS.months} months, ${pc(M.DEFAULTS.share)} of the launch cap to farmers (an airdrop is most of a new token's float), $${M.DEFAULTS.wage} an hour, no loss term: the deposit's yield above T-bills pays for its risk (hack, depeg, bad debt). To stress a plan, set a yearly loss rate on the board; it hits every protocol alike, as the snapshot holds nothing that tells their risks apart. Fees per transaction, assumed: ${gas}; other chains $0.05; exchange withdrawal $1 to $5, $6 where a bridge is needed.</p></section>`;
 }
 
 /* ---------- every protocol, and the tokens the curve learns from ---------- */

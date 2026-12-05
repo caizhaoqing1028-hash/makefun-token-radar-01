@@ -4,7 +4,7 @@
    listing day, category and chains, and from the 128 snapshot tokens that already trade. */
 (function (root) {
 'use strict';
-const VERSION = 'mintwatch-5';
+const VERSION = 'mintwatch-6';
 const YEAR = 365.25 * 864e5;
 const FAMS = ['credit', 'trading', 'yield', 'money', 'infra', 'other'];
 const FAM_LABEL = { credit: 'Credit', trading: 'Trading', yield: 'Yield & vaults', money: 'RWA & stables', infra: 'Staking & infra', other: 'Other' };
@@ -271,11 +271,11 @@ function run(snap) {
 /* ---------- farm economics and the plan ---------- */
 const GAS = { Ethereum: 1.2, Bitcoin: 1.5, Tron: 0.8, Cardano: 0.2, Solana: 0.01, Sui: 0.02, Aptos: 0.02, Near: 0.01, Stellar: 0.01, Ripple: 0.01, TON: 0.03 };
 const WITHDRAW = { Ethereum: 3, Bitcoin: 5 };
-/* Assumptions the reader sees and moves on the page: the yearly chance of losing the deposit (hack,
-   depeg, bad debt: the same for every protocol, as the snapshot holds no record that would tell them
-   apart); the share of the launch market cap that reaches farmers (an airdrop is most of a new token's
-   float, so it is a large share of the cap, not of the total supply). */
-const DEFAULTS = { deposit: 10000, months: 6, share: 0.15, wage: 20, loss: 0.01 };
+/* Assumptions the reader sees and moves on the page: the share of the launch market cap that reaches
+   farmers (an airdrop is most of a new token's float, so a large share of the cap, not of the supply);
+   and a yearly loss rate (hack, depeg, bad debt), 0 by default because the deposit's yield above
+   T-bills is what pays for its risk: set one to stress a plan, the same for every protocol. */
+const DEFAULTS = { deposit: 10000, months: 6, share: 0.15, wage: 20, loss: 0 };
 const gasOf = (c) => GAS[c] ?? 0.05;
 const fmt$ = (v) => (v >= 1e9 ? '$' + (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? '$' + (v / 1e6).toFixed(1) + 'M' : v >= 1e4 ? '$' + Math.round(v / 1e3) + 'k' : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : '$' + v.toFixed(2));
 const pct = (x) => (x * 100 >= 1 ? (x * 100).toFixed(1) : (x * 100).toPrecision(2)) + '%';

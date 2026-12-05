@@ -104,18 +104,20 @@ mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.version, as_of: radar.as_of, digest, rows })}\n`);
 writeFileSync(join(out, 'data.js'), `window.MINTWATCH_DATA = ${JSON.stringify({ snapshot, board: { digest, rows: rows.length, version: radar.version } })};\n`);
 
-function copyFiles(from: string, to: string): string[] {
+// Copy a directory's regular files, and with `deep` its subdirectories (dashboard/ui), skipping dot names.
+function copyFiles(from: string, to: string, deep = false): string[] {
   if (!existsSync(from)) return [];
   mkdirSync(to, { recursive: true });
   const names: string[] = [];
   for (const name of readdirSync(from).sort()) {
-    if (name.startsWith('.') || !statSync(join(from, name)).isFile()) continue;
-    copyFileSync(join(from, name), join(to, name));
-    names.push(name);
+    if (name.startsWith('.')) continue;
+    const src = join(from, name), st = statSync(src);
+    if (st.isFile()) { copyFileSync(src, join(to, name)); names.push(name); }
+    else if (deep && st.isDirectory()) names.push(...copyFiles(src, join(to, name), true).map((n) => `${name}/${n}`));
   }
   return names;
 }
-const pages = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
+const pages = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'), true);
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3 || shots.length > 4) fail(`screenshots/ holds ${shots.length} images: hand in 3 or 4`);
 const badName = shots.find((n) => !IMAGE_NAME.test(n));

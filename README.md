@@ -47,8 +47,8 @@ monthly cadence, an exit rule from its own TVL, the drop math, claim, record), e
 time. The verdict nets the expected drop (odds within the horizon × launch value × the share of the
 cap that reaches farmers × your share of TVL) against fees, expected loss and your hours:
 **FARM**, **THIN** (pays cash costs, not your time) or **SKIP**. The page lets you move the deposit,
-horizon, drop share, hourly value and loss rate; `board.json` carries the plans at the defaults
-($10k, 6 months, 15% of the launch cap to farmers, $20 an hour, 1% loss a year).
+horizon, drop share, hourly value and loss rate; it also shows a bootstrap rank range for every row and, on each protocol's page, how TVL, age and growth move its value; `board.json` carries the plans at the defaults
+($10k, 6 months, 15% of the launch cap to farmers, $20 an hour, and no loss term: a deposit's yield above T-bills pays for its risk; set a loss rate on the page to stress a plan).
 
 ## The 758 ledger
 
