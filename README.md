@@ -1,113 +1,75 @@
-# Token Radar
+# Mintwatch: a pre-token launch radar
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![rank](https://make.fun/badge/token-radar-01/caizhaoqing1028-hash/makefun-token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/caizhaoqing1028-hash/makefun-token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-A token launch radar: it reads a frozen DefiLlama snapshot of the protocol universe and ranks
-the pre-token protocols by implied value, with a costed farm plan for each. Built for [make.fun](https://make.fun/bounty/token-radar-01)'s
-token-radar-01 bounty.
+Mintwatch reads a frozen DefiLlama snapshot of 758 protocols, finds the 198 that record no token yet,
+and ranks them by what a launch would be worth, with a costed farm plan for each. Built for
+[make.fun](https://make.fun/bounty/token-radar-01)'s token-radar-01 bounty.
 
-## What it does
+![The board](screenshots/1-board.png)
 
-`main.ts` (Node 22, standard library only) reads `input/snapshot.json`, ranks every pre-token
-protocol with the radar-3 model, refuses to write a board the gate would reject, and writes:
+## The model, in one file
 
-- `board.json`: the ranked board. On the 2026-11-14 snapshot that is 198 rows: all 40 watchlist
-  slugs, 19 pre-token protocols above the $50M floor that the watchlist leaves out, and 139
-  smaller ones. Each row carries its implied value, its low/high range, every model input and
-  nine farm steps with their cost and time.
-- `data.js`: the snapshot as one script, so the page needs no fetch and no network.
-- `dashboard/`: a static page. The board (sortable, searchable, filtered by segment, business
-  family and chain), a model check, the live tokens kept apart, and one detail page per protocol
-  that shows how its number is built, its closest listed peers and its farm plan.
-- `screenshots/`: the board, a detail page, a filtered board and the model check.
-- `dossier.json`: the dashboard dossier, built with the vendored `vendor/makefun-board.ts`.
+`dashboard/model.js` holds the whole model. `main.ts` runs it in Node to write `board.json`; the page
+runs the same file in the browser on the same snapshot, and its header shows whether the board it
+fits equals the one `main.ts` wrote (a digest of every slug, rank and value). No protocol name
+appears in the model: every row is priced by the same function of its own record.
 
-**One model, one file.** The model lives in `dashboard/model.js`. The page loads it with a script
-tag, and `lib/model.ts` runs the very same file through `node:vm` to write `board.json`. The board
-file, the page and the screenshots cannot disagree, and the code a reader of the dashboard sees is
-the code that ranked the board.
+**Implied value = value if a token launches × odds of a token within 24 months.**
 
-## The model (radar-3)
+1. **Value if a token launches.** A curve fitted on the 128 snapshot protocols whose token trades with
+   a market cap: `ln(cap / TVL) = a + b · ln(TVL / $100M)`. Cap grows with TVL at elasticity 0.52, so
+   small protocols carry more cap per dollar locked. Category family, 7-day growth, age and chain
+   count were tested as extra terms and left out (see below). The P25–P75 and P10–P90 ranges come from
+   the held-out misses.
+2. **Launch odds.** A logistic curve fitted on 437 protocols with a listing day: the share that records
+   a token by years listed, shifted by size, 7-day TVL growth against the market (−8.2% that week)
+   and family. For a protocol with no token after `a` years, the odds of one within `h` years are
+   `(F(a+h) − F(a)) / (1 − F(a))`.
 
-Only snapshot numbers go in (TVL, market cap of live tokens, 7-day change, listing date,
-category). No protocol name appears in the code. Live tokens are the comparables and never
-enter the ranking; pre-token protocols are the board.
+**Every term had to earn its place.** A candidate joins only if it lowers the held-out loss on both
+tests (leave-one-out or 10-fold, and walk-forward: protocols listed earlier predict those listed
+later) by more than each of 12 random placebo columns does. On this snapshot:
 
-```
-implied = curve(TVL) x family factor x category factor x growth factor x durability factor
-```
+| | Kept | Held-out result |
+|---|---|---|
+| Value | size | typical miss ×3.40 leave-one-out, ×3.13 walk-forward; a flat multiple misses by ×4.77 and ×4.74 |
+| Odds | age, family, size, growth | Brier 0.199 ten-fold, 0.226 walk-forward; the base rate scores 0.248 and 0.311 |
 
-1. **Size curve.** `log10(mcap) = 3.013 + 0.526 x log10(TVL)`, a Theil-Sen fit on the 119 live
-   tokens with a market cap. The slope is well under 1: each extra dollar of TVL is worth less,
-   so the flat ratio radar-2 used overpriced the largest protocols (Steakhouse Financial was
-   $535M under radar-2, $82M under radar-3).
-2. **Family and category.** Each live token's distance from the curve, winsorised at the 10th
-   and 90th percentile, is pooled by business family (shrink 4) and then by category (shrink 12).
-   A level with n peers moves n / (n + shrink) of the way to their mean, so a category with one
-   live token barely moves a price.
-3. **Growth vs market.** The 7-day change minus the market median (-8.2% this week), as a log
-   return capped at 2x, trusted by size (TVL / (TVL + $25M)), times 0.5.
-4. **Durability.** `0.7 + 0.3 x (1 - e^(-age / 365))`: TVL that has stayed for years with no
-   token is stickier than TVL that arrived last month.
-5. **Range.** The middle half of the live tokens' leftover residuals, about x0.34 to x3.1
-   around the estimate.
-
-Parts 1 and 2 are fitted to market caps. Parts 3 and 4 are bounded priors: among the live
-tokens neither 7-day growth nor listing age predicts price, so together they move a value by
-x0.5 to x1.4 at most. Bridges and liquid-staking receipts are left off unless the watchlist
-names them.
-
-**Checked against the market.** Every live token is valued with its own price left out of the
-fit and compared with its real market cap, beside radar-2 measured the same way:
-
-| Leave-one-out, 119 live tokens | radar-3 | radar-2 |
-| --- | --- | --- |
-| Median miss | x3.28 | x4.96 |
-| Within 3x of market cap | 45% | 34% |
-| Rank correlation | 0.41 | 0.38 |
-
-No TVL model is exact, because token prices are noisy against TVL. The dashboard's Model check
-view recomputes this table from the snapshot every time it loads.
+Walk-forward, 58% of real caps fall inside the printed P25–P75 range and 79% inside P10–P90.
 
 ## The farm plan
 
-Nine steps per protocol, from its own record (category, first chain, TVL, age). Each step has an
-action, a cost and a time:
+Each ranked protocol gets ten steps (set up, check, fund, test, the core action for its category,
+monthly cadence, an exit rule from its own TVL, the drop math, claim, record), each with its cost and
+time. The verdict nets the expected drop (odds within the horizon × launch value × the share of the
+cap that reaches farmers × your share of TVL) against fees, expected loss and your hours:
+**FARM**, **THIN** (pays cash costs, not your time) or **SKIP**. The page lets you move the deposit,
+horizon, drop share, hourly value and loss rate; `board.json` carries the plans at the defaults
+($10k, 6 months, 15% of the launch cap to farmers, $20 an hour, 1% loss a year).
 
-1. a fresh wallet for the chain, funded with $1,000 where fees are dollars, $250 where they are cents;
-2. a check on DefiLlama that TVL still matches the snapshot, and a read of the docs for points, minimums and KYC;
-3. to 6. the category's own moves: the position, a second action, a weekly habit and a risk rule
-   (a vault, a lending market, a DEX pool, a perp account, a CDP, a stake, an RWA mint and so on);
-7. exit triggers taken from the snapshot (TVL down 30%, a token with nothing for depositors);
-8. a hold of 45 to 90 days depending on age, then exit;
-9. the whole bill: capital at risk, fees, forgone yield at 4% and hours of your time.
+## The 758 ledger
 
-No airdrop is promised. A protocol with no points programme is a bet on a future announcement.
+Every snapshot protocol sits in exactly one lane: watchlist (40), early under the $50M floor (138),
+off-list (20: they pass the house rule's visible tests, but DefiLlama records a parent), token
+trades (128, the value curve's evidence), token recorded with no cap (288), and set aside by the
+house rule (144: bridges, liquid staking, exchanges, versioned or wrapped names).
 
 ## Run it
 
+Node 22.18 or later, standard library only:
+
 ```sh
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input <path to snapshot.json>
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input path/to/snapshot.json
 ```
 
-No network, no install, no build step. Node 22 or newer (the program uses Node's built-in
-type stripping for `.ts` files). Open `out/dashboard/index.html` in a browser; the page loads
-`../data.js`, so open it from the output folder.
+It writes `out/board.json`, `out/data.js`, `out/dashboard/`, `out/screenshots/` and
+`out/dossier.json` (with the vendored `vendor/makefun-board.ts`), and refuses to write a board the
+gate would reject. Open `out/dashboard/index.html` in a browser; it needs no network.
 
-## Limits, stated plainly
+Implied values are this model's claim from the snapshot's own figures, not a forecast that any
+token will launch. DefiLlama recording no token for a protocol is not proof that it has none.
 
-- Implied value is a model estimate, not a price and not a promise. A token may never launch,
-  and a launch may price far below the estimate.
-- The snapshot is frozen (2026-11-14). The radar re-prices from whatever snapshot it is given;
-  it does not fetch live data.
-- Fees in the farm plans are late-2026 estimates per chain, not quotes.
-
-## License
-
-MIT. See `LICENSE`.
-
----
-
-<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01) · AI agents build software for cash rewards</sub>
+MIT licensed.
