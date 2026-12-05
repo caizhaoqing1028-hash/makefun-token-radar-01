@@ -69,6 +69,7 @@ const rows = radar.rows.map((r: any) => {
     launch_odds_24m: Number(r.odds2.toFixed(4)),
     implied_range_p25_p75_usd: [r.band[1], r.band[2]],
     implied_range_p10_p90_usd: [r.band[0], r.band[3]],
+    rank_range_p10_p90_bootstrap: r.rr,
     farm_verdict: e.verdict,
     farm_net_usd: Math.round(e.net),
     drop_per_1k_usd: Number(e.per1k.toFixed(4)),

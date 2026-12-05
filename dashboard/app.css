@@ -60,7 +60,6 @@ input[type=search]{width:230px}
 .grid th.on{color:var(--ink)}
 .grid td{padding:6px 8px;border-bottom:1px solid var(--soft);vertical-align:middle}
 .grid tbody tr{cursor:pointer}
-.grid tbody tr:hover{background:#f7f3e8}
 .grid.small td{padding:5px 8px}
 .n{text-align:right;font:12.5px var(--mono);white-space:nowrap}
 th.n{text-align:right}
@@ -71,7 +70,6 @@ th.n{text-align:right}
 .b.watch{background:#e8ecfb;color:#2445c9;border-color:#c8d1f4}
 .b.early{background:#e6f4ec;color:#0d7a4a;border-color:#bfe0cd}
 .b.offlist{background:#f2eafa;color:#7a3fb0;border-color:#dccbef}
-.b.trades{background:#fbf1dc;color:#8a5a00;border-color:#efd8a8}
 .b.recorded,.b.rule{background:var(--soft)}
 .od{white-space:nowrap;font:12.5px var(--mono)}
 .meter{display:inline-block;width:46px;height:6px;background:var(--soft);border-radius:3px;margin-right:6px;vertical-align:middle;overflow:hidden}
@@ -138,4 +136,7 @@ th.n{text-align:right}
 .chart .lab{font:11px var(--sans);fill:#3b404d}
 tr.kept td{background:#eef7f1}
 .sel td:first-child{white-space:nowrap}
-@media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.cols,.dhead{grid-template-columns:1fr}.top{flex-wrap:wrap}}
+.next{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;font-size:12px}
+.next a{background:var(--card);border:1px solid #bfe0cd;border-radius:8px;padding:5px 10px;color:var(--ink);font-weight:600}
+.next a b{color:var(--green);font-family:var(--mono)}.next a span{color:var(--mute);font-weight:400}
+.wi{background:var(--soft);border-radius:6px;padding:6px 9px;margin:8px 0 0}

@@ -4,7 +4,7 @@
    listing day, category and chains, and from the 128 snapshot tokens that already trade. */
 (function (root) {
 'use strict';
-const VERSION = 'mintwatch-4';
+const VERSION = 'mintwatch-5';
 const YEAR = 365.25 * 864e5;
 const FAMS = ['credit', 'trading', 'yield', 'money', 'infra', 'other'];
 const FAM_LABEL = { credit: 'Credit', trading: 'Trading', yield: 'Yield & vaults', money: 'RWA & stables', infra: 'Staking & infra', other: 'Other' };
@@ -162,7 +162,6 @@ function valueModel(comps, F, ctx) {
   const miss = (v) => Math.exp(median(v.map(Math.abs)));
   return {
     terms: sel.terms, table: sel.table, base: sel.base, final: sel.final, w, q, n: comps.length,
-    flatMult: Math.exp(median(y)),
     elasticity: 1 + (sel.terms.includes('size') ? w[1 + sel.terms.slice(0, sel.terms.indexOf('size')).reduce((a, t) => a + F.terms[t].f(comps[0], ctx).length, 0)] : 0),
     miss: { loo: miss(fin.loo), wf: miss(fin.wf), flatLoo: miss(flat.loo), flatWf: miss(flat.wf) },
     cover: { mid: inside(fin.wf, q[1], q[3]), wide: inside(fin.wf, q[0], q[4]) },
@@ -203,7 +202,7 @@ function oddsModel(peers, F, ctx) {
     const ix = peers.map((p, i) => [F.ageOf(p), i]).filter(([a]) => a >= lo && a < edges[k + 1]).map(([, i]) => i);
     return [(lo + edges[k + 1]) / 2, ix.length ? mean(ix.map((i) => y[i])) : null, ix.length];
   });
-  return { terms: sel.terms, table: sel.table, base: sel.base, final: sel.final, w, wAge, n: peers.length, rate: mean(y), curve, bins };
+  return { terms: sel.terms, table: sel.table, base: sel.base, final: sel.final, w, wAge, ai, n: peers.length, rate: mean(y), curve, bins };
 }
 
 /* P(a token is recorded within h years | none after a years listed) from the fitted curve. */
@@ -230,27 +229,43 @@ function run(snap) {
   const ranked = all.filter((a) => a.lane === 'watch' || a.lane === 'early' || a.lane === 'offlist');
   const preAges = ranked.map((a) => F.ageOf(a.p)).filter((v) => v != null);
   const preMed = median(preAges);
+  // One function prices every row: its own features times the fitted weights, nothing else. The
+  // what-ifs on a protocol's page and the bootstrap refits below call the same function.
+  const price = (p, age, wv = value.w, wo = odds.w, wa = odds.wAge) => {
+    const c = { ...ctx, medAge: age }, q = { ...p, listed_at: null };
+    const ox = design([q], odds.terms, F, c, null)[0][0];
+    const launch = p.tvl_usd * Math.exp(dot(design([q], value.terms, F, c, null)[0][0], wv));
+    const eta0 = dot(ox, wo) - wa * Math.log1p(age), odds2 = launchOdds({ eta0, age }, 2, wa);
+    return { launch, eta0, odds2, value: Math.max(1, Math.round(launch * odds2)), ox };
+  };
   const rows = ranked.map(({ p, lane, fam }) => {
-    const [vx] = design([p], value.terms, F, ctx, null), lv = dot(vx[0], value.w);
-    const launch = p.tvl_usd * Math.exp(lv);
-    const age = F.ageOf(p), row = { slug: p.slug, name: p.name, lane, fam, category: p.category, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, rel: F.rel(p), listed: p.listed_at, age: age ?? preMed, ageKnown: age != null, launch };
-    const [ox] = design([p], odds.terms, F, { ...ctx, medAge: row.age }, null);
-    row.eta0 = dot(ox[0], odds.w) - odds.wAge * Math.log1p(row.age);
+    const age = F.ageOf(p), row = { p, slug: p.slug, name: p.name, lane, fam, category: p.category, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, rel: F.rel(p), listed: p.listed_at, age: age ?? preMed, ageKnown: age != null };
+    const { launch, eta0, odds2, value: v, ox } = price(p, row.age);
     let at = 1;
-    row.oparts = [['base', odds.w[0]]].concat(odds.terms.map((t) => { const k = F.terms[t].f(p, ctx).length; let c = 0; for (let j = at; j < at + k; j++) c += ox[0][j] * odds.w[j]; at += k; return [t, c]; }));
-    row.odds2 = launchOdds(row, 2, odds.wAge);
-    row.value = Math.max(1, Math.round(launch * row.odds2));
-    row.band = [0, 1, 3, 4].map((k) => Math.round(row.value * Math.exp(value.q[k])));
+    row.oparts = [['base', odds.w[0]]].concat(odds.terms.map((t) => { const k = F.terms[t].f(p, ctx).length; let c = 0; for (let j = at; j < at + k; j++) c += ox[j] * odds.w[j]; at += k; return [t, c]; }));
+    Object.assign(row, { launch, eta0, odds2, value: v });
+    row.band = [0, 1, 3, 4].map((k) => Math.round(v * Math.exp(value.q[k])));
     row.lband = [1, 3].map((k) => launch * Math.exp(value.q[k]));
     return row;
   });
   rows.sort((a, b) => b.value - a.value || (a.slug < b.slug ? -1 : 1));
   rows.forEach((r, i) => { r.rank = i + 1; });
+  // Bootstrap: refit both models on resampled tokens and peers 40 times and re-rank the board each
+  // time; a row's rank range is the P10 to P90 of its ranks across the refits.
+  const rnd = rng(9001), pick = (a) => a.map(() => a[Math.floor(rnd() * a.length)]), ranks = rows.map(() => []);
+  for (let b = 0; b < 40; b++) {
+    const cs = pick(comps), ps = pick(peers);
+    const [vX, vP] = design(cs, value.terms, F, ctx, null), [oX, oP] = design(ps, odds.terms, F, ctx, null);
+    const wv = lsq(vX, cs.map((p) => Math.log(p.mcap_usd / p.tvl_usd)), vP), wo = logit(oX, ps.map((p) => +!!(p.gecko_id || p.symbol)), oP);
+    const v = rows.map((r) => price(r.p, r.age, wv, wo, wo[odds.ai] || 0).value);
+    v.map((x, i) => i).sort((i, j) => v[j] - v[i]).forEach((i, k) => ranks[i].push(k + 1));
+  }
+  rows.forEach((r, i) => { r.rr = [0.1, 0.9].map((q) => Math.round(quantile(ranks[i], q))); });
   const lanes = {};
   for (const a of all) lanes[a.lane] = (lanes[a.lane] || 0) + 1;
   // each priced token beside the value the model gives it when it is left out of the fit
   const priced = comps.map((p, i) => ({ slug: p.slug, name: p.name, symbol: p.symbol, fam: family(p.category), category: p.category, tvl: p.tvl_usd, mcap: p.mcap_usd, model: p.mcap_usd * Math.exp(-value.loo[i]) }));
-  return { version: VERSION, as_of: snap.as_of, source: snap.source, floor: snap.floor_usd, market7d: F.market7d, rows, lanes, all: all.map((a) => ({ slug: a.p.slug, name: a.p.name, lane: a.lane, why: a.why, tvl: a.p.tvl_usd, category: a.p.category, symbol: a.p.symbol })), priced, value, odds, watchN: snap.watchlist.length, total: snap.protocols.length, labels: Object.fromEntries(Object.entries(F.terms).map(([k, t]) => [k, t.label])) };
+  return { version: VERSION, as_of: snap.as_of, market7d: F.market7d, rows, price, lanes, all: all.map((a) => ({ slug: a.p.slug, name: a.p.name, lane: a.lane, why: a.why, tvl: a.p.tvl_usd, category: a.p.category, symbol: a.p.symbol })), priced, value, odds, watchN: snap.watchlist.length, total: snap.protocols.length, labels: Object.fromEntries(Object.entries(F.terms).map(([k, t]) => [k, t.label])) };
 }
 
 /* ---------- farm economics and the plan ---------- */
@@ -288,7 +303,7 @@ function econ(row, s, wAge) {
   const edge = per - s.loss * h;
   const breakEven = edge > 0 ? (fees + (minutes / 60) * s.wage) / edge : Infinity;
   const verdict = net > 0 ? 'FARM' : drop > fees + risk ? 'THIN' : 'SKIP';
-  return { size, pH, drop, per1k: per * 1000, apr: per / h, fees, tx, hours: minutes / 60, risk, net, perHour: net / (minutes / 60), breakEven, verdict, route: r };
+  return { size, pH, drop, per1k: per * 1000, fees, tx, hours: minutes / 60, risk, net, perHour: net / (minutes / 60), breakEven, verdict, route: r };
 }
 
 function action(row, size, c) {
@@ -341,6 +356,6 @@ function digest(rows) {
   return h.toString(16).padStart(8, '0');
 }
 
-const api = { VERSION, FAMS, FAM_LABEL, DEFAULTS, GAS, run, econ, plan, farmSteps, launchOdds, digest, fmt$, family, quantile, median };
+const api = { VERSION, FAMS, FAM_LABEL, DEFAULTS, GAS, run, econ, plan, farmSteps, digest, fmt$, median };
 if (typeof module === 'object' && module.exports) module.exports = api; else root.Mintwatch = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
