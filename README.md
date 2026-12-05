@@ -42,7 +42,7 @@ Walk-forward, 58% of real caps fall inside the printed P25–P75 range and 79% i
 
 ## The farm plan
 
-Each ranked protocol gets ten steps (set up, check, fund, test, the core action for its category,
+Each ranked protocol gets ten steps, each dated (day 0, monthly, weekly to the exit date, at a launch) (set up, check, fund, test, the core action for its category,
 monthly cadence, an exit rule from its own TVL, the drop math, claim, record), each with its cost and
 time. The verdict nets the expected drop (odds within the horizon × launch value × the share of the
 cap that reaches farmers × your share of TVL) against fees, expected loss and your hours:

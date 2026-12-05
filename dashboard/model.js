@@ -1,10 +1,9 @@
-/* Mintwatch model: one file. main.ts runs it in Node to write board.json; the page runs the very same
-   file in the browser on the snapshot and checks that its board equals the one main.ts wrote.
-   No protocol name appears below: every number comes from a protocol's own TVL, 7-day change,
-   listing day, category and chains, and from the 128 snapshot tokens that already trade. */
+/* Mintwatch model, one file: main.ts runs it to write board.json, the page runs it again and checks
+   the boards match. No protocol name appears: every number comes from a protocol's own TVL, 7-day
+   change, listing day, category and chains, and from the snapshot's tokens that trade. */
 (function (root) {
 'use strict';
-const VERSION = 'mintwatch-6';
+const VERSION = 'mintwatch-7';
 const YEAR = 365.25 * 864e5;
 const FAMS = ['credit', 'trading', 'yield', 'money', 'infra', 'other'];
 const FAM_LABEL = { credit: 'Credit', trading: 'Trading', yield: 'Yield & vaults', money: 'RWA & stables', infra: 'Staking & infra', other: 'Other' };
@@ -239,7 +238,7 @@ function run(snap) {
     return { launch, eta0, odds2, value: Math.max(1, Math.round(launch * odds2)), ox };
   };
   const rows = ranked.map(({ p, lane, fam }) => {
-    const age = F.ageOf(p), row = { p, slug: p.slug, name: p.name, lane, fam, category: p.category, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, rel: F.rel(p), listed: p.listed_at, age: age ?? preMed, ageKnown: age != null };
+    const age = F.ageOf(p), row = { p, asOf: snap.as_of, slug: p.slug, name: p.name, lane, fam, category: p.category, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, rel: F.rel(p), listed: p.listed_at, age: age ?? preMed, ageKnown: age != null };
     const { launch, eta0, odds2, value: v, ox } = price(p, row.age);
     let at = 1;
     row.oparts = [['base', odds.w[0]]].concat(odds.terms.map((t) => { const k = F.terms[t].f(p, ctx).length; let c = 0; for (let j = at; j < at + k; j++) c += ox[j] * odds.w[j]; at += k; return [t, c]; }));
@@ -281,7 +280,7 @@ const fmt$ = (v) => (v >= 1e9 ? '$' + (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? '$
 const pct = (x) => (x * 100 >= 1 ? (x * 100).toFixed(1) : (x * 100).toPrecision(2)) + '%';
 
 /* Chains most large exchanges withdraw USDC to; any other is reached by a bridge from Arbitrum. */
-const DIRECT = /^(Ethereum|Bitcoin|Solana|Arbitrum|Base|OP Mainnet|Optimism|Binance|Polygon|Avalanche|Tron|Sui|Aptos|TON|Near|Stellar|Ripple|Cardano|Hyperliquid L1|Sonic|Mantle|Linea|Plasma|Sei|Celo|Scroll|zkSync Era)$/;
+const DIRECT = /^(Ethereum|Bitcoin|Solana|Arbitrum|Base|Optimism|Binance|Polygon|Avalanche|Tron|Sui|Aptos|TON|Near|Stellar|Ripple|Cardano|Hyperliquid L1|Sonic|Mantle|Plasma)$/;
 function route(row) {
   const main = row.chains[0] || 'Ethereum';
   const cheap = [...row.chains].sort((a, b) => gasOf(a) - gasOf(b))[0] || main;
@@ -308,13 +307,13 @@ function econ(row, s, wAge) {
 
 function action(row, size, c) {
   const n = row.name, s = fmt$(size), cat = row.category || '';
-  if (/Curator/.test(cat)) return `Deposit ${s} USDC into the largest stablecoin vault ${n} curates on ${c} (its vaults are listed on the lending market it curates for); keep the vault receipt in this wallet.`;
-  if (/Basis/.test(cat)) return `Mint ${n}'s delta-neutral dollar with ${s} USDC on ${c} and stake it in its yield vault; keep the staked receipt in this wallet.`;
-  if (row.fam === 'yield') return `Deposit ${s} of stablecoins (or the asset its main vault takes) into ${n}'s largest vault on ${c} and keep the receipt token in this wallet.`;
+  if (/Curator/.test(cat)) return `Deposit ${s} USDC into the largest stablecoin vault ${n} curates on ${c} (listed on the lending market it curates); keep the receipt in this wallet.`;
+  if (/Basis/.test(cat)) return `Mint ${n}'s delta-neutral dollar with ${s} USDC on ${c} and stake it in its yield vault; keep the receipt in this wallet.`;
+  if (row.fam === 'yield') return `Deposit ${s} of stablecoins (or the asset its main vault takes) into ${n}'s largest vault on ${c}; keep the receipt in this wallet.`;
   if (/CDP$|Stable|Algo|Reserve/.test(cat)) return `Mint or buy ${n}'s stablecoin with ${s} on ${c} and put it in its savings or staking module; keep the receipt in this wallet.`;
   if (row.fam === 'credit') return `Supply ${s} USDC to ${n} on ${c}, then borrow a little (under 25% of the supply) so the wallet shows both sides; many points programs weigh borrows.`;
   if (/RWA/.test(cat)) return `Subscribe ${s} to ${n}'s main tokenized product on ${c} once onboarding clears (some products need KYC or a minimum ticket) and hold it in this wallet.`;
-  if (/Dex/.test(cat)) return `Provide ${s} as liquidity in ${n}'s deepest stablecoin pair on ${c} (a stable pair keeps impermanent loss small) and stake the LP position if it has a gauge.`;
+  if (/Dex/.test(cat)) return `Provide ${s} as liquidity in ${n}'s deepest stablecoin pair on ${c} (a stable pair keeps impermanent loss small); stake the LP if it has a gauge.`;
   if (row.fam === 'trading') return `Deposit ${s} USDC on ${n} on ${c} as margin or into its liquidity vault; trade only small and hedged: volume earns points, losses are the cost.`;
   return `Stake or deposit ${s} of the asset ${n} takes on ${c} through its own app and keep any receipt token in this wallet.`;
 }
@@ -326,27 +325,28 @@ function plan(row, s, wAge) {
   const e = econ(row, s, wAge), r = e.route, g = (k) => fmt$(k * r.gas), m = s.months;
   const fall = Math.max(15, Math.round(2 * Math.abs(row.chg ?? 0)));
   const caveat = row.lane === 'offlist' ? ' DefiLlama files it under a parent protocol, so a drop may come as the parent\'s token: read whose points these are.' : /RWA/.test(row.category || '') ? ' Its products may need KYC; if so this step takes 1 to 3 days.' : '';
+  const end = new Date(Date.parse(row.asOf) + m * 30.4375 * 864e5).toISOString().slice(0, 10), d1 = r.bridge || caveat.includes('KYC') ? 'day 1' : 'day 0';
   const alt = r.cheap !== r.main ? ` ${r.cheap} costs less per transaction if the product you want is there.` : '';
   const st = [
-    ['SETUP', `Make a fresh wallet for this farm only (a hardware wallet is best) and write down its address; every later step uses it, so its drop history stays clean.`, 0, 10],
-    ['CHECK', `Open ${row.name} from its DefiLlama page (${row.category || 'no category'}, ${row.chains.slice(0, 3).join(', ')}${row.chains.length > 3 ? ' +' + (row.chains.length - 3) : ''}), match the contract addresses against its docs and read its points page; never sign an approval from a link sent in a DM.${caveat}`, 0, 15],
+    ['SETUP', 'day 0', `Make a fresh wallet for this farm only (a hardware wallet is best) and write down its address; every later step uses it, so its drop history stays clean.`, 0, 10],
+    ['CHECK', 'day 0', `Open ${row.name} from its DefiLlama page (${row.category || 'no category'}, ${row.chains.slice(0, 3).join(', ')}${row.chains.length > 3 ? ' +' + (row.chains.length - 3) : ''}), match the contract addresses against its docs and read its points page; never sign an approval from a link sent in a DM.${caveat}`, 0, 15],
     r.bridge
-      ? ['FUND', `Withdraw ${fmt$(e.size)} of USDC (the plan size: ${share} of its ${fmt$(row.tvl)} TVL) from an exchange to Arbitrum, then bridge it to ${r.main} with the bridge ${row.name}'s docs name: about ${fmt$(r.wd)} in fees, and up to 30 minutes for the bridge to land.${alt}`, r.wd, 30]
-      : ['FUND', `Withdraw ${fmt$(e.size)} of ${r.main === 'Bitcoin' ? 'BTC' : 'USDC'} (the plan size: ${share} of its ${fmt$(row.tvl)} TVL) from an exchange straight to ${r.main}, about ${fmt$(r.wd)} in withdrawal fees.${alt}`, r.wd, 15],
-    ['TEST', `Put in $50 first and take it out again, to see that the exit works and what it costs: 2 transactions at about ${fmt$(r.gas)} each on ${r.main}.`, 2 * r.gas, 10],
-    ['CORE', action(row, e.size, r.main), 2 * r.gas, 15],
-    ['CADENCE', `Touch the position once a month for ${m} months (claim, restake or top up a little), so the wallet shows steady use rather than one deposit: ${m} transactions, about ${g(m)} in all.`, m * r.gas, m * 5],
-    ['WATCH', `Exit rule, checked weekly: withdraw if TVL prints below ${fmt$(row.tvl * (1 - fall / 100))} (${fall}% under today; its last week was ${row.chg == null ? 'unreported' : (row.chg > 0 ? '+' : '') + row.chg.toFixed(1) + '%'}), if withdrawals pause, or if the team names a snapshot date while you are in.`, 0, m * 13],
-    ['DECIDE', `At these settings the plan expects ${fmt$(e.drop)} of drop: ${(e.pH * 100).toFixed(0)}% odds of a token in ${m} months x ${fmt$(row.launch)} launch cap x ${(s.share * 100).toFixed(0)}% of it to farmers x your ${share} of TVL, against ${fmt$(e.fees)} of fees, ${fmt$(e.risk)} of expected loss and ${e.hours.toFixed(1)} h of work: ${e.verdict}${e.breakEven < 1e9 ? ', break-even deposit ' + fmt$(e.breakEven) : ''}.`, 0, 0],
-    ['CLAIM', `If a token launches, claim it from this wallet inside the claim window, sell enough at listing to cover fees and tax, weigh the rest against the model's ${fmt$(row.lband[0])} to ${fmt$(row.lband[1])} range (P25 to P75) for the token's cap, then withdraw the deposit: 3 transactions, about ${g(3)}.`, 3 * r.gas, 20],
-    ['RECORD', `Keep a ledger from the first transaction: date, hash, asset, amount and dollar value of every deposit, touch, claim and withdrawal; a drop is income in many places at its value on the day it lands.`, 0, 15],
+      ? ['FUND', 'day 0', `Withdraw ${fmt$(e.size)} of USDC (the plan size: ${share} of its ${fmt$(row.tvl)} TVL) from an exchange to Arbitrum, then bridge it to ${r.main} with the bridge ${row.name}'s docs name: about ${fmt$(r.wd)} in fees, and up to 30 minutes for the bridge to land.${alt}`, r.wd, 30]
+      : ['FUND', 'day 0', `Withdraw ${fmt$(e.size)} of ${r.main === 'Bitcoin' ? 'BTC' : 'USDC'} (the plan size: ${share} of its ${fmt$(row.tvl)} TVL) from an exchange straight to ${r.main}, about ${fmt$(r.wd)} in withdrawal fees.${alt}`, r.wd, 15],
+    ['TEST', d1, `Put in $50 first and take it out again, to see that the exit works and what it costs: 2 transactions at about ${fmt$(r.gas)} each on ${r.main}.`, 2 * r.gas, 10],
+    ['CORE', d1, action(row, e.size, r.main), 2 * r.gas, 15],
+    ['CADENCE', `monthly ×${m}`, `Touch the position once a month for ${m} months (claim, restake or top up a little), so the wallet shows steady use rather than one deposit: ${m} transactions, about ${g(m)} in all.`, m * r.gas, m * 5],
+    ['WATCH', `weekly to ${end}`, `Exit rule: withdraw if TVL prints below ${fmt$(row.tvl * (1 - fall / 100))} (${fall}% under today; its last week was ${row.chg == null ? 'unreported' : (row.chg > 0 ? '+' : '') + row.chg.toFixed(1) + '%'}), if withdrawals pause, or if the team names a snapshot date while you are in.`, 0, m * 13],
+    ['DECIDE', 'before day 0', `At these settings the plan expects ${fmt$(e.drop)} of drop: ${(e.pH * 100).toFixed(0)}% odds of a token in ${m} months x ${fmt$(row.launch)} launch cap x ${(s.share * 100).toFixed(0)}% of it to farmers x your ${share} of TVL, against ${fmt$(e.fees)} of fees, ${fmt$(e.risk)} of expected loss and ${e.hours.toFixed(1)} h of work: ${e.verdict}${e.breakEven < 1e9 ? ', break-even deposit ' + fmt$(e.breakEven) : ''}.`, 0, 0],
+    ['CLAIM', `at a launch, or ${end}`, `If a token launches, claim it from this wallet inside the claim window, sell enough at listing to cover fees and tax, weigh the rest against the model's ${fmt$(row.lband[0])} to ${fmt$(row.lband[1])} range (P25 to P75) for the token's cap, then withdraw the deposit; with no token by ${end}, withdraw then: 3 transactions, about ${g(3)}.`, 3 * r.gas, 20],
+    ['RECORD', 'each move', `Keep a ledger from the first transaction: date, hash, asset, amount and dollar value of every deposit, touch, claim and withdrawal; a drop is income in many places at its value on the day it lands.`, 0, 15],
   ];
-  return { e, steps: st.map(([k, t, c, min]) => ({ k, t, c, min })) };
+  return { e, steps: st.map(([k, when, t, c, min]) => ({ k, when, t, c, min })) };
 }
 
-/* board.json's strings: the step, then its cost and time. */
+/* board.json's strings: the step and when, then its cost and time. */
 function farmSteps(row, wAge) {
-  return plan(row, DEFAULTS, wAge).steps.map((x) => `${x.k}: ${x.t} [cost ${x.c ? fmt$(x.c) : '$0'}; time ${x.min ? x.min + ' min' : 'none'}]`);
+  return plan(row, DEFAULTS, wAge).steps.map((x) => `${x.k} (${x.when}): ${x.t} [cost ${x.c ? fmt$(x.c) : '$0'}; time ${x.min ? x.min + ' min' : 'none'}]`);
 }
 
 /* A digest of the board (slug, rank, value), so the page can show it equals board.json. */
