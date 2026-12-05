@@ -130,11 +130,12 @@ function board() {
     ${kpi(`Value miss, held out ${fn('valueModel')}`, `${x$(V.miss.loo)} <em>vs ${x$(V.miss.flatLoo)}</em>`, `leave-one-out; walk-forward ${x$(V.miss.wf)} vs ${x$(V.miss.flatWf)} flat`)}
     ${kpi(`Range honest? ${fn('valueModel')}`, `${pc(V.cover.mid)} · ${pc(V.cover.wide)}`, 'walk-forward caps in P25–P75 · P10–P90 (50% · 80% stated)')}
     ${kpi(`Launch odds, Brier ${fn('oddsModel')}`, `${O.final[1].toFixed(3)} <em>vs ${O.base[1].toFixed(3)}</em>`, `walk-forward vs base rate; 10-fold ${O.final[0].toFixed(3)} vs ${O.base[0].toFixed(3)}`)}
-    ${kpi(`Terms kept ${fn('select')}`, `${keptV} of 5 · ${keptO} of 5`, `value: ${V.terms.join(', ')} · odds: ${O.terms.join(', ')}`)}
     ${kpi(`At your settings ${fn('econ')}`, `<span class="g">${count('FARM')}</span> · <span class="a">${count('THIN')}</span> · <span class="r">${count('SKIP')}</span>`, `farm · thin · skip at ${f$(S.deposit)} for ${S.months} months`, 'farm')}
   </section>
   ${checks()}${ledgerBar()}
-  <div class="next"><b>Farm next at your settings ${fn('econ')}</b>${R.rows.slice().sort((a, b) => b.e.net - a.e.net).slice(0, 5).map((r) => `<a href="#p/${esc(r.slug)}">${esc(r.name)} ${vd(r.e)} <b>${r.e.net > 0 ? '+' : '−'}${f$(Math.abs(r.e.net))}</b> <span>${f$(r.e.perHour)}/h · ${pc(r.e.pH)} odds in ${S.months} mo</span></a>`).join('')}</div>
+  <div class="cols ev"><section class="card"><h2>Value if a token launches: ${keptV} of 5 terms kept ${fn('valueModel')} ${fn('select')}</h2>${selTable(V, (v) => x$(miss(v)), ['Leave-one-out', 'Walk-forward', 'flat multiple'])}</section><section class="card"><h2>Launch odds: ${keptO} of 5 terms kept ${fn('oddsModel')} ${fn('select')}</h2>${selTable(O, (v) => v.toFixed(4), ['10-fold', 'Walk-forward', 'base rate'])}</section></div>
+  <p class="note">Gains: how much each term lowers the held-out loss, test 1 · test 2. It is kept only if both beat the grey bar, the best that any of 12 random columns did.</p>
+  <div class="next"><b>Farm next at your settings ${fn('econ')}</b>${R.rows.slice().sort((a, b) => b.e.net - a.e.net).slice(0, 5).map((r) => `<a href="#p/${esc(r.slug)}">${esc(r.name)} ${vd(r.e)} <b>${r.e.net > 0 ? '+' : '−'}${f$(Math.abs(r.e.net))}</b> <span>${f$(r.e.perHour)}/h</span></a>`).join('')}</div>
   <section class="tools">
     <div class="row">${chips('lane', [['all', 'All', R.rows.length], ['watch', 'Watchlist', n.watch], ['early', 'Early · under $50M', n.early], ['offlist', 'Off-list', n.offlist]])}
        ${chips('v', [['any', 'Any verdict'], ['FARM', 'Farm', count('FARM')], ['THIN', 'Thin', count('THIN')], ['SKIP', 'Skip', count('SKIP')]])}</div>
@@ -147,18 +148,6 @@ function board() {
 }
 
 /* ---------- one protocol ---------- */
-function oddsChart(r) {
-  const F = (t) => 1 / (1 + Math.exp(-(r.eta0 + W * Math.log1p(t))));
-  const X = (t) => 40 + t / 7 * 400, Y = (p) => 125 - p * 105;
-  let path = '';
-  for (let t = 0; t <= 7.001; t += 0.1) path += (t ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(F(t)).toFixed(1);
-  const a = Math.min(r.age, 5), b = a + 2;
-  return `<svg class="chart" viewBox="0 0 460 150"><text x="40" y="11" class="lab">Peers like it: share that records a token by years listed</text><rect x="${X(a)}" y="20" width="${X(b) - X(a)}" height="105" class="win"/>
-  ${[0, 0.5, 1].map((p) => `<line x1="40" x2="440" y1="${Y(p)}" y2="${Y(p)}" class="gl"/><text x="34" y="${Y(p) + 4}" class="ax e">${pc(p)}</text>`).join('')}
-  ${[0, 1, 2, 3, 4, 5, 6, 7].map((t) => `<text x="${X(t)}" y="142" class="ax m">${t}y</text>`).join('')}
-  <path d="${path}" class="ln"/><circle cx="${X(a)}" cy="${Y(F(a))}" r="4" class="dot"/><circle cx="${X(b)}" cy="${Y(F(b))}" r="4" class="dot2"/>
-  <text x="${X(a) + 7}" y="${Y(F(a)) + 15}" class="lab">now ${pc(F(a))}</text><text x="${X(b) + 7}" y="${Y(F(b)) + 15}" class="lab">+24 mo ${pc(F(b))}</text></svg>`;
-}
 function detail(slug) {
   const r = bySlug.get(slug);
   if (!r) { main.innerHTML = `<p class="empty">No ranked protocol is called ${esc(slug)}. <a href="#board">Back to the board</a></p>`; return; }
@@ -184,15 +173,15 @@ function detail(slug) {
       <tr><td>× launch odds, next 24 months<small>(F(${yrs(r.age)} + 2y) − F(now)) ÷ (1 − F(now)) = (${pc(F(r.age + 2))} − ${pc(F(r.age))}) ÷ ${pc(1 - F(r.age))}: of peers like it with none by its age, the share that record one within two years</small><div class="parts">${op}</div></td><td class="n">${pc(r.odds2)}</td></tr>
       <tr class="sum"><td>= implied value<small>rank ${r.rank} of ${R.rows.length}; P25–P75 ${f$(r.band[1])}–${f$(r.band[2])}</small></td><td class="n"><b>${f$(r.value)}</b></td></tr>
     </table>
-    <div class="parts wi"><b>What moves it</b> ${fn('price')} one input changed: ${wi}</div>
-    ${oddsChart(r)}</section>
+    <h3>Nearest priced tokens ${fn('valueModel')}</h3><table class="grid small"><thead><tr><th>Token</th><th class="n">TVL</th><th class="n">Cap</th><th class="n">Cap/TVL</th><th class="n">Held-out model</th></tr></thead><tbody>
+    ${peers.map((p) => `<tr><td>${esc(p.name)} <span class="sub">${esc(p.symbol || '')} · ${esc(p.category)}</span></td><td class="n">${f$(p.tvl)}</td><td class="n">${f$(p.mcap)}</td><td class="n">${x$(p.mcap / p.tvl)}</td><td class="n">${f$(p.model)}</td></tr>`).join('')}</tbody></table></section>
   <section class="card"><h2>Farm verdict ${vd(e)} ${fn('econ')} <small>${f$(S.deposit)} · ${S.months} months · ${pc(S.share)} of the cap to farmers · $${S.wage}/h</small></h2>
     <p class="say">${e.verdict === 'FARM' ? `Worth farming: nets ${f$(e.net)} after fees, expected loss and your time (${f$(e.perHour)} an hour).` : `${e.verdict === 'THIN' ? 'Thin: the drop covers cash costs but not your time' : `Skip: the ${f$(e.drop)} drop does not cover ${f$(e.fees + e.risk)} of fees and expected loss`}; ${e.breakEven < 1e9 ? `it pays above a ${f$(e.breakEven)} deposit` : 'no deposit size pays'}.`}</p>
     <div class="facts boxes"><span>Odds in ${S.months} mo<b>${pc(e.pH)}</b></span><span>Expected drop<b>${f$(e.drop)}</b></span><span>Fees<b>${f$(e.fees)}</b><i>${e.tx} tx on ${esc(e.route.main)}</i></span><span>Expected loss<b>${f$(e.risk)}</b><i>${pc(S.loss, 1)} a year</i></span><span>Hands-on<b>${e.hours.toFixed(1)} h</b></span><span>Net<b class="${e.net > 0 ? 'up' : 'dn'}">${e.net > 0 ? '+' : '−'}${f$(Math.abs(e.net))}</b></span></div>
     <h3>Net by deposit × share of the cap to farmers</h3>
     <table class="sens"><tr><th></th>${[0.05, 0.1, 0.15, 0.25].map((s) => `<th>${pc(s)}</th>`).join('')}</tr>${grid}</table>
-    <h3>Nearest priced tokens ${fn('valueModel')}</h3><table class="grid small"><thead><tr><th>Token</th><th class="n">TVL</th><th class="n">Cap</th><th class="n">Cap/TVL</th><th class="n">Held-out model</th></tr></thead><tbody>
-    ${peers.map((p) => `<tr><td>${esc(p.name)} <span class="sub">${esc(p.symbol || '')} · ${esc(p.category)}</span></td><td class="n">${f$(p.tvl)}</td><td class="n">${f$(p.mcap)}</td><td class="n">${x$(p.mcap / p.tvl)}</td><td class="n">${f$(p.model)}</td></tr>`).join('')}</tbody></table></section></div>
+    <div class="parts wi"><b>What moves it</b> ${fn('price')} one input changed: ${wi}</div>
+</section></div>
   <section class="card"><h2>Farm plan ${fn('plan')} · ${steps.length} steps · ${f$(tot[0])} and ${(tot[1] / 60).toFixed(1)} h in all <small>when, cost and time of each step; board.json carries them at the defaults</small></h2>
     <ol class="steps">${steps.map((s) => `<li><b>${s.k}</b><div><p>${esc(s.t)}</p><span><b>${s.when}</b> · cost ${s.c ? f$(s.c) : '$0'} · time ${s.min ? (s.min >= 60 ? (s.min / 60).toFixed(1) + ' h' : s.min + ' min') : 'none'}</span></div></li>`).join('')}</ol></section>`;
 }

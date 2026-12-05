@@ -3,7 +3,7 @@
    change, listing day, category and chains, and from the snapshot's tokens that trade. */
 (function (root) {
 'use strict';
-const VERSION = 'mintwatch-7';
+const VERSION = 'mintwatch-8';
 const YEAR = 365.25 * 864e5;
 const FAMS = ['credit', 'trading', 'yield', 'money', 'infra', 'other'];
 const FAM_LABEL = { credit: 'Credit', trading: 'Trading', yield: 'Yield & vaults', money: 'RWA & stables', infra: 'Staking & infra', other: 'Other' };
